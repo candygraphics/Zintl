@@ -14,13 +14,14 @@ pub use zintl_ui_native::graphics::{AttributedText, Font, FontWeight};
 pub use zintl_ui_native::{
     Attach, BarChart, Button, ButtonRole, ButtonStyle, ByItemKey, CalendarDate, ChartBar, Color,
     ColorWell, ComboBox, Context, Control, DatePicker, DatePickerStyle, DisclosureGroup,
-    FieldAccessory, Grid, GridRow, HStack, IntegerField, ItemIdFn, ItemIdSource, ItemKey, Layout,
-    List, ListFactory, ListRow, ListSection, ListStyle, NumberField, OptionalDatePicker,
-    PaletteColor, Picker, PickerStyle, Point, ProgressIndicator, Rect, RenderNode, ScrollAlignment,
-    ScrollAxes, ScrollStatus, ScrollView, SearchField, Separator, Sidebar, SidebarItem,
-    SidebarSection, Slider, SortOrder, Spacer, SplitView, SystemColor, Tab, TabView, Table,
-    TableColumn, TableRow, Text, TextAlignment, TextColor, TextEditor, TextField, TitleBar, Toggle,
-    ToggleStyle, Toolbar, ToolbarItem, UndoHandler, VStack, ViewId, Window, ZStack, graphics, list,
+    FieldAccessory, Grid, GridRow, HStack, IntegerField, IntegerValue, ItemIdFn, ItemIdSource,
+    ItemKey, Layout, List, ListFactory, ListRow, ListSection, ListStyle, NumberField,
+    OptionalDatePicker, PaletteColor, Picker, PickerStyle, Point, ProgressIndicator, Rect,
+    RenderNode, ScrollAlignment, ScrollAxes, ScrollStatus, ScrollView, SearchField, Separator,
+    Sidebar, SidebarItem, SidebarSection, Slider, SortOrder, Spacer, SplitView, SystemColor, Tab,
+    TabView, Table, TableColumn, TableRow, Text, TextAlignment, TextColor, TextEditor, TextField,
+    TitleBar, Toggle, ToggleStyle, Toolbar, ToolbarItem, UndoHandler, VStack, ViewId, Window,
+    ZStack, graphics, list,
 };
 
 /// Menus, their items, and keyboard shortcuts.
@@ -126,6 +127,20 @@ mod tests {
             testing::RenderedNode,
             thread::{Signal, StoreSender},
         };
+    }
+
+    #[test]
+    fn integer_field_is_generic_over_its_value() {
+        // Verifies apps can name `IntegerValue` to accept any `IntegerField`.
+        fn with_accessory<T: IntegerValue>(field: IntegerField<T>) -> IntegerField<T> {
+            field.accessory(FieldAccessory::button(
+                "plus.forwardslash.minus",
+                "Calculator",
+            ))
+        }
+
+        with_accessory(IntegerField::new());
+        with_accessory(IntegerField::optional());
     }
 
     #[test]

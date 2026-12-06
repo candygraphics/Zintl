@@ -724,8 +724,19 @@ impl NativeView for NumberField {
     }
 }
 
+mod sealed {
+    /// Keeps [`IntegerValue`](super::IntegerValue) implemented only by the types Zintl formats.
+    pub trait Sealed {}
+
+    impl Sealed for i64 {}
+    impl Sealed for Option<i64> {}
+}
+
 /// A value an [`IntegerField`] edits: `i64`, or `Option<i64>` where an empty field is `None`.
-pub trait IntegerValue: Copy + PartialEq + 'static {
+///
+/// Name it to write code generic over both kinds of field; it is sealed, so
+/// apps cannot implement it.
+pub trait IntegerValue: sealed::Sealed + Copy + PartialEq + 'static {
     /// Returns the integer, or `None` for an empty field.
     fn integer(self) -> Option<i64>;
 
