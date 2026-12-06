@@ -60,6 +60,7 @@ scenarios! {
     main_menu => "main-menu": |options| {
         main_menu::MainView::new(options.variable("ZINTL_UI_TEST_MENU_LANGUAGE").as_deref() == Some("ja"))
     },
+    narrow_row => "narrow-row": |_| narrow_row::MainView,
     overflow => "overflow": |_| overflow::MainView,
     overflow_fields => "overflow-fields": |_| overflow_fields::MainView::new(),
     perform_main => "perform-main": |_| perform_main::MainView::new(),

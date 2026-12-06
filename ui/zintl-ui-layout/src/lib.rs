@@ -1143,4 +1143,77 @@ mod tests {
             }
         );
     }
+
+    /// Lays out a 150-point column holding a row of a field and a 24-point button.
+    ///
+    /// Returns the field's and the button's frames.
+    fn field_and_button_row(field_style: LayoutStyle) -> (Rect, Rect) {
+        let mut tree = LayoutTree::new();
+        let field = tree.create_node(field_style, &[]).unwrap();
+        let button = tree
+            .create_node(LayoutStyle::leaf(Size::new(24.0, 20.0)), &[])
+            .unwrap();
+        let mut row_style = LayoutStyle::stack(Axis::Horizontal, 4.0);
+        row_style.cross_axis_alignment = CrossAxisAlignment::Center;
+        let row = tree.create_node(row_style, &[field, button]).unwrap();
+        let mut column_style = LayoutStyle::stack(Axis::Vertical, 0.0);
+        column_style.width = LayoutDimension::Points(150.0);
+        let column = tree.create_node(column_style, &[row]).unwrap();
+
+        tree.compute(column, Size::new(150.0, 100.0)).unwrap();
+
+        (tree.layout(field).unwrap(), tree.layout(button).unwrap())
+    }
+
+    #[test]
+    fn growing_child_leaves_its_siblings_their_minimum() {
+        // Verifies a growing field takes only the width its sibling button leaves.
+        let mut field_style = LayoutStyle::leaf(Size::new(100.0, 22.0));
+        field_style.grow = 1.0;
+
+        let (field, button) = field_and_button_row(field_style);
+
+        assert_eq!(field.width, 122.0);
+        assert_eq!((button.x, button.width), (126.0, 24.0));
+    }
+
+    #[test]
+    fn full_width_child_leaves_its_siblings_their_minimum() {
+        // Verifies a field taking the full width shrinks to leave its sibling button its minimum.
+        let mut field_style = LayoutStyle::leaf(Size::new(100.0, 22.0));
+        field_style.width = LayoutDimension::Percent(1.0);
+
+        let (field, button) = field_and_button_row(field_style);
+
+        assert_eq!(field.width, 122.0);
+        assert_eq!((button.x, button.width), (126.0, 24.0));
+    }
+
+    #[test]
+    fn narrow_grids_keep_their_last_column_at_its_widest_cell() {
+        // Verifies a grid narrower than its content keeps the last column as wide as its widest cell.
+        let mut tree = LayoutTree::new();
+        let label = tree
+            .create_node(LayoutStyle::leaf(Size::new(40.0, 20.0)), &[])
+            .unwrap();
+        let mut field_style = LayoutStyle::leaf(Size::new(100.0, 22.0));
+        field_style.width = LayoutDimension::Percent(1.0);
+        let field = tree.create_node(field_style, &[]).unwrap();
+        let button = tree
+            .create_node(LayoutStyle::leaf(Size::new(24.0, 20.0)), &[])
+            .unwrap();
+        let mut grid_style = LayoutStyle::stack(Axis::Vertical, 4.0);
+        grid_style.arrangement = Arrangement::Grid { columns: 3 };
+        let grid = tree
+            .create_node(grid_style, &[label, field, button])
+            .unwrap();
+        let mut column_style = LayoutStyle::stack(Axis::Vertical, 0.0);
+        column_style.width = LayoutDimension::Points(150.0);
+        let column = tree.create_node(column_style, &[grid]).unwrap();
+
+        tree.compute(column, Size::new(150.0, 100.0)).unwrap();
+
+        assert!(tree.layout(button).unwrap().width >= 24.0);
+        assert!(tree.layout(field).unwrap().width >= 100.0);
+    }
 }
