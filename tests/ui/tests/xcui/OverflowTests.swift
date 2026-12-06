@@ -73,4 +73,19 @@ final class OverflowTests: ZintlUITestCase {
       assertLabel("value-\(number)", "\(number):t\(number)")
     }
   }
+
+  /// Verifies a row cut by an overflowing form shrinks its field so its trailing buttons keep their width.
+  func testCutRowsKeepTheirTrailingButtons() throws {
+    try launch(scenario: "overflow-form")
+
+    let pairs = [("amount-field", "amount-button", 24.0), ("titled-field", "titled-button", 40.0)]
+    for (fieldID, buttonID, minimum) in pairs {
+      let field = app.textFields[fieldID]
+      let button = app.buttons[buttonID]
+      XCTAssertTrue(button.waitToExist(timeout: 2), buttonID)
+      XCTAssertGreaterThanOrEqual(button.frame.width, minimum, buttonID)
+      XCTAssertGreaterThanOrEqual(button.frame.minX, field.frame.maxX, buttonID)
+      XCTAssertGreaterThanOrEqual(field.frame.width, 100, fieldID)
+    }
+  }
 }

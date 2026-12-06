@@ -63,6 +63,7 @@ scenarios! {
     narrow_row => "narrow-row": |_| narrow_row::MainView,
     overflow => "overflow": |_| overflow::MainView,
     overflow_fields => "overflow-fields": |_| overflow_fields::MainView::new(),
+    overflow_form => "overflow-form": |_| overflow_form::MainView,
     perform_main => "perform-main": |_| perform_main::MainView::new(),
     pickers => "pickers": |_| pickers::MainView::new(),
     popover => "popover": |_| popover::MainView::new(),
