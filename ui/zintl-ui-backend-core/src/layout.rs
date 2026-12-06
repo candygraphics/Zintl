@@ -94,7 +94,7 @@ impl<N: LayoutNative> LayoutSnapshot<N> {
         let root = layout.create_node(style, &child_nodes)?;
         layout.compute(root, size)?;
         for child in &built {
-            child.apply(&layout, size, Some(size.height), 0.0)?;
+            child.apply(&mut layout, size, Some(size.height), 0.0)?;
         }
         Ok(())
     }
@@ -121,20 +121,30 @@ impl<N: LayoutNative> BuiltLayout<'_, N> {
     /// Applies frames to this subtree, moving this view down by `offset_y`.
     ///
     /// Frames are cut to the parent's `bounds`, so content that does not fit
-    /// is cut off instead of covering the views next to its parent.
+    /// is cut off instead of covering the views next to its parent. A cut
+    /// view lays its children out again in the part that shows, so children
+    /// that can shrink do so before any of them is cut.
     fn apply(
         &self,
-        layout: &LayoutTree,
+        layout: &mut LayoutTree,
         bounds: Size,
         parent_height: Option<f32>,
         offset_y: f32,
     ) -> Result<(), N::Error> {
-        let mut frame = layout.layout(self.layout)?;
-        frame.y += offset_y;
-        let frame = Self::clamp(frame, bounds);
+        let mut laid_out = layout.layout(self.layout)?;
+        laid_out.y += offset_y;
+        let frame = Self::clamp(laid_out, bounds);
         let native = &self.snapshot.native;
         native.apply_frame(frame, parent_height)?;
         let size = Size::new(frame.width, frame.height);
+        let cut = laid_out.x < 0.0
+            || laid_out.y < 0.0
+            || laid_out.x + laid_out.width > bounds.width
+            || laid_out.y + laid_out.height > bounds.height;
+        // Children of a view with no area are cut to nothing anyway.
+        if cut && !self.children.is_empty() && size.width > 0.0 && size.height > 0.0 {
+            layout.compute_within(self.layout, size)?;
+        }
         for child in &self.children {
             child.apply(layout, size, Some(frame.height), 0.0)?;
         }
@@ -195,7 +205,7 @@ impl<N: LayoutNative> HostLayout<N> {
         )?;
         layout.compute_fitting(root, Some(safe.width), Some(safe.height))?;
         for child in &built {
-            child.apply(&layout, size, Some(size.height), inset)?;
+            child.apply(&mut layout, size, Some(size.height), inset)?;
         }
         Ok(())
     }
@@ -254,7 +264,7 @@ impl<N: LayoutNative> HostLayout<N> {
         let frame = layout.layout(root)?;
         let size = Size::new(frame.width, frame.height);
         for child in &built {
-            child.apply(&layout, size, parent_height, 0.0)?;
+            child.apply(&mut layout, size, parent_height, 0.0)?;
         }
         Ok(size)
     }
@@ -346,6 +356,65 @@ mod tests {
         host.layout(Size::new(400.0, 300.0), 0.0).unwrap();
         let frame = probe.frame.get().unwrap();
         assert_eq!((frame.width, frame.height), (200.0, 50.0));
+    }
+
+    /// Returns a snapshot of a view with `children`, and the probe that records its frame.
+    fn view(
+        style: LayoutStyle,
+        children: Vec<LayoutSnapshot<Probe>>,
+    ) -> (LayoutSnapshot<Probe>, Rc<Probe>) {
+        let probe = Rc::new(Probe::default());
+        let snapshot = LayoutSnapshot {
+            style,
+            native: probe.clone(),
+            children,
+            hosted: Vec::new(),
+        };
+        (snapshot, probe)
+    }
+
+    #[test]
+    fn cut_rows_keep_their_trailing_button() {
+        // Verifies a row cut by an overflowing grid shrinks its growing field so its button keeps its width.
+        let (label, _) = view(LayoutStyle::leaf(Size::new(84.0, 17.0)), Vec::new());
+        let mut field_style = LayoutStyle::leaf(Size::new(100.0, 22.0));
+        field_style.grow = 1.0;
+        let (field, field_probe) = view(field_style, Vec::new());
+        let (button, button_probe) = view(LayoutStyle::leaf(Size::new(24.0, 20.0)), Vec::new());
+        let (row, _) = view(
+            LayoutStyle::stack(Axis::Horizontal, 4.0),
+            vec![field, button],
+        );
+        let (memo_label, _) = view(LayoutStyle::leaf(Size::new(30.0, 17.0)), Vec::new());
+        // The memo field's minimum makes the grid wider than the pane.
+        let (memo, _) = view(LayoutStyle::leaf(Size::new(200.0, 22.0)), Vec::new());
+        let mut grid_style = LayoutStyle::stack(Axis::Vertical, 10.0);
+        grid_style.arrangement = zintl_ui_layout::Arrangement::Grid { columns: 2 };
+        let (grid, _) = view(grid_style, vec![label, row, memo_label, memo]);
+        let mut form_style = LayoutStyle::stack(Axis::Vertical, 12.0);
+        form_style.padding = 16.0;
+        form_style.width = LayoutDimension::Percent(1.0);
+        let (form, _) = view(form_style, vec![grid]);
+        // Like a split view pane, which may be smaller than its content.
+        let mut pane_style = LayoutStyle::stack(Axis::Vertical, 0.0);
+        pane_style.minimum_size = Some(Size::new(0.0, 0.0));
+        pane_style.width = LayoutDimension::Points(280.0);
+        let (pane, _) = view(pane_style, vec![form]);
+        let host = HostLayout {
+            children: vec![pane],
+            padding: 0.0,
+        };
+
+        host.layout(Size::new(280.0, 400.0), 0.0).unwrap();
+
+        let field = field_probe.frame.get().unwrap();
+        let button = button_probe.frame.get().unwrap();
+        assert_eq!(button.width, 24.0, "field {field:?} button {button:?}");
+        assert!(
+            button.x >= field.x + field.width,
+            "field {field:?} button {button:?}"
+        );
+        assert!(field.width >= 100.0, "field {field:?}");
     }
 
     #[test]

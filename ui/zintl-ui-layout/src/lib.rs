@@ -426,6 +426,29 @@ impl LayoutTree {
         Ok(())
     }
 
+    /// Lays out `node`'s subtree again at `size`, leaving the rest of the tree as computed.
+    ///
+    /// Use it for a node shown at less than its computed size, so its
+    /// children shrink toward their minimums before any of them is cut. A
+    /// minimum larger than `size` still holds.
+    pub fn compute_within(&mut self, node: NodeId, size: Size) -> Result<(), LayoutError> {
+        let mut style = self.tree.style(node.0)?.clone();
+        style.size = TaffySize {
+            width: TaffyDimension::length(size.width),
+            height: TaffyDimension::length(size.height),
+        };
+        self.tree.set_style(node.0, style)?;
+        self.tree.compute_layout_with_measure(
+            node.0,
+            TaffySize {
+                width: AvailableSpace::Definite(size.width),
+                height: AvailableSpace::Definite(size.height),
+            },
+            Self::measure,
+        )?;
+        Ok(())
+    }
+
     /// Sizes a leaf to its content, keeping any size layout already fixed.
     ///
     /// A wrapping leaf takes its natural width up to the available width and
@@ -1215,5 +1238,49 @@ mod tests {
 
         assert!(tree.layout(button).unwrap().width >= 24.0);
         assert!(tree.layout(field).unwrap().width >= 100.0);
+    }
+
+    #[test]
+    fn computing_within_a_cut_size_shrinks_children_first() {
+        // Verifies a row laid out again at a narrower size shrinks its growing child and keeps the button.
+        let mut tree = LayoutTree::new();
+        let mut field_style = LayoutStyle::leaf(Size::new(100.0, 22.0));
+        field_style.grow = 1.0;
+        let field = tree.create_node(field_style, &[]).unwrap();
+        let button = tree
+            .create_node(LayoutStyle::leaf(Size::new(24.0, 20.0)), &[])
+            .unwrap();
+        let mut row_style = LayoutStyle::stack(Axis::Horizontal, 4.0);
+        row_style.width = LayoutDimension::Points(200.0);
+        let row = tree.create_node(row_style, &[field, button]).unwrap();
+        tree.compute(row, Size::new(200.0, 100.0)).unwrap();
+        assert_eq!(tree.layout(button).unwrap().x, 176.0);
+
+        tree.compute_within(row, Size::new(150.0, 22.0)).unwrap();
+
+        assert_eq!(tree.layout(field).unwrap().width, 122.0);
+        assert_eq!(tree.layout(button).unwrap().x, 126.0);
+        assert_eq!(tree.layout(button).unwrap().width, 24.0);
+    }
+
+    #[test]
+    fn computing_within_keeps_minimums_larger_than_the_size() {
+        // Verifies children that cannot fit the narrower size keep their minimums.
+        let mut tree = LayoutTree::new();
+        let field = tree
+            .create_node(LayoutStyle::leaf(Size::new(100.0, 22.0)), &[])
+            .unwrap();
+        let button = tree
+            .create_node(LayoutStyle::leaf(Size::new(24.0, 20.0)), &[])
+            .unwrap();
+        let row = tree
+            .create_node(LayoutStyle::stack(Axis::Horizontal, 4.0), &[field, button])
+            .unwrap();
+        tree.compute_fitting(row, None, None).unwrap();
+
+        tree.compute_within(row, Size::new(80.0, 22.0)).unwrap();
+
+        assert_eq!(tree.layout(field).unwrap().width, 100.0);
+        assert_eq!(tree.layout(button).unwrap().width, 24.0);
     }
 }
