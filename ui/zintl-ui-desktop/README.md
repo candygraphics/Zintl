@@ -181,6 +181,14 @@ Button::new("Copy").on_click(move |cx| {
 let pasted: Option<String> = cx.clipboard().text();
 ```
 
+`cx.settings()` keeps numbers across launches, where `Window::autosave`
+keeps window frames; the test `Harness` keeps its own settings instead.
+
+```rust,ignore
+let zoom = cx.settings().number("app.zoom").unwrap_or(1.0);
+cx.settings().set_number("app.zoom", 2.0);
+```
+
 The editor edits an `AttributedText`: plain text with styled runs (bold,
 italic, underline, strikethrough, monospace, link) and one `ParagraphStyle`
 per line (Title, Heading, Subheading, Body, Monospaced, or a bulleted, dashed,
@@ -264,12 +272,16 @@ Nest split views for more panes.
 SplitView::horizontal(NoteList::new(), Editor::new())
     .position(260.0)       // the first pane's starting width
     .range(200.0..=420.0)
-    .bind(self.list_width) // optional; keeps the width in a Store
+    .autosave("notes.list") // optional; keeps the width across launches
 ```
 
-`range` limits the pane whatever sets its size: a drag, `position`, or a Store
-bound with `bind`. A bound Store keeps a value outside the range, and the pane
-is drawn at the nearest end.
+`range` limits the pane whatever sets its size: a drag, `position`, a saved
+position, or a Store bound with `bind`. A bound Store keeps a value outside the
+range, and the pane is drawn at the nearest end. `autosave` saves the position
+each time the user finishes a drag and restores it, limited to the range, the
+next time the split view is created; with `bind` it writes the restored
+position to the Store. `on_resize_end` runs once per drag with the final size,
+for apps that keep the position themselves.
 
 The divider is a `Canvas2D` that shows a resize cursor and draws in the
 platform's separator color. It keeps the drag in progress itself, so the drag

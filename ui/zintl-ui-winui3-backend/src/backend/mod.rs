@@ -29,6 +29,7 @@ mod canvas;
 mod clipboard;
 mod menu;
 mod native;
+mod settings;
 #[cfg(feature = "wgpu")]
 mod wgpu;
 
@@ -38,6 +39,7 @@ use attachment::{Attachment, ContextMenu};
 use clipboard::SystemClipboard;
 use menu::Menus;
 use native::{CanvasHost, Environment, Glyph, HostContent, NativeNode, NativeView, RouteCell};
+use settings::SystemSettings;
 
 /// Inset between a popover's edge and its content.
 const POPOVER_PADDING: f32 = 12.0;
@@ -1357,6 +1359,7 @@ impl RenderBackend<RenderNode> for WinUI3Backend {
             store_context,
             Some(self.main_tasks.shared_sender()),
             &SystemClipboard,
+            &SystemSettings,
         )
     }
 

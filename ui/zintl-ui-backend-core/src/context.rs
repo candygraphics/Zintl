@@ -7,6 +7,7 @@ use zintl_ui::view::{Context as ContextTrait, StoreContext, StoreWatcher};
 
 use crate::{
     Announcement, AnnouncementPriority, Announcements, Clipboard, ClipboardAccess, MainTaskSender,
+    Settings, SettingsAccess,
 };
 
 /// Gives views access to Stores and to the platform main thread.
@@ -14,6 +15,7 @@ pub struct Context<'a> {
     store_context: StoreContext<'a>,
     perform_main: Option<Arc<MainTaskSender>>,
     clipboard: &'a dyn ClipboardAccess,
+    settings: &'a dyn SettingsAccess,
 }
 
 impl<'a> Context<'a> {
@@ -22,11 +24,13 @@ impl<'a> Context<'a> {
         store_context: StoreContext<'a>,
         perform_main: Option<Arc<MainTaskSender>>,
         clipboard: &'a dyn ClipboardAccess,
+        settings: &'a dyn SettingsAccess,
     ) -> Self {
         Self {
             store_context,
             perform_main,
             clipboard,
+            settings,
         }
     }
 
@@ -35,6 +39,13 @@ impl<'a> Context<'a> {
     /// The test harness keeps its own clipboard, so tests leave the user's alone.
     pub fn clipboard(&self) -> Clipboard<'a> {
         Clipboard::new(self.clipboard)
+    }
+
+    /// Reads and writes numbers the app keeps across launches.
+    ///
+    /// The test harness keeps its own settings, so tests leave the user's alone.
+    pub fn settings(&self) -> Settings<'a> {
+        Settings::new(self.settings)
     }
 
     /// Queues a task for execution on the platform main thread.

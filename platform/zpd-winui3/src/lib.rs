@@ -7,6 +7,7 @@ mod clipboard;
 mod control;
 mod ffi;
 mod presentation;
+mod settings;
 
 pub use canvas::{
     Canvas, CanvasDelegate, CanvasFrame, CanvasHandle, CanvasInput, CanvasMode, Cursor,
@@ -22,6 +23,7 @@ pub use control::{
 pub use presentation::{
     Dialog, DialogConfig, DialogResult, FileDialogMode, FileDialogOptions, Placement, Popover,
 };
+pub use settings::Settings;
 
 use std::cell::RefCell;
 use std::ffi::c_void;

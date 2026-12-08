@@ -5,16 +5,17 @@ use zintl_ui::renderer::RenderBackend;
 use zintl_ui::view::StoreContext;
 
 use crate::tree::{MainTasks, NodeTree};
-use crate::{Context, MemoryClipboard, NodeId, RenderNode};
+use crate::{Context, MemoryClipboard, MemorySettings, NodeId, RenderNode};
 
 /// Retains the rendered tree for tests and platforms without a native backend.
 ///
 /// Main-thread tasks queue until [`HeadlessBackend::connect_main_tasks`] runs,
-/// and the clipboard is kept in memory.
+/// and the clipboard and settings are kept in memory.
 pub struct HeadlessBackend {
     tree: NodeTree<()>,
     main_tasks: MainTasks,
     clipboard: MemoryClipboard,
+    settings: MemorySettings,
 }
 
 impl Default for HeadlessBackend {
@@ -29,12 +30,18 @@ impl HeadlessBackend {
             tree: NodeTree::new(),
             main_tasks: MainTasks::new(),
             clipboard: MemoryClipboard::default(),
+            settings: MemorySettings::default(),
         }
     }
 
     /// Returns the clipboard views read and write through [`Context::clipboard`].
     pub fn clipboard(&self) -> &MemoryClipboard {
         &self.clipboard
+    }
+
+    /// Returns the settings views read and write through [`Context::settings`].
+    pub fn settings(&self) -> &MemorySettings {
+        &self.settings
     }
 
     /// Forwards queued and future main-thread tasks to `sender`.
@@ -72,6 +79,7 @@ impl RenderBackend<RenderNode> for HeadlessBackend {
             store_context,
             Some(self.main_tasks.shared_sender()),
             &self.clipboard,
+            &self.settings,
         )
     }
 

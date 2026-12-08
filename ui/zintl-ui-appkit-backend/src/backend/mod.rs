@@ -22,6 +22,7 @@ mod canvas;
 mod clipboard;
 mod layout;
 mod native;
+mod settings;
 #[cfg(feature = "wgpu")]
 mod wgpu;
 
@@ -30,6 +31,7 @@ pub use app::run_composer;
 use attachment::Attachment;
 use clipboard::SystemClipboard;
 use native::NativeNode;
+use settings::SystemSettings;
 
 use crate::convert::{Native, Shared};
 
@@ -1107,6 +1109,7 @@ impl RenderBackend<RenderNode> for AppKitBackend {
             store_context,
             Some(self.main_tasks.shared_sender()),
             &SystemClipboard,
+            &SystemSettings,
         )
     }
 
