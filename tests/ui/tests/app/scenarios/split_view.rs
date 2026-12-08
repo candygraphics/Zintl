@@ -1,14 +1,21 @@
 use zintl_ui_desktop::*;
 
+use crate::launch::LaunchOptions;
+
 /// A bound horizontal split limited to 120...300 points whose first pane holds wrapping text,
 /// and a vertical split that starts clamped.
+///
+/// The `ZINTL_UI_TEST_SPLIT_WIDTH` launch variable sets the bound Store's starting value.
 pub struct MainView {
+    initial_width: f32,
     width: Store<f32>,
 }
 
 impl MainView {
-    pub fn new() -> Self {
+    pub fn new(options: &LaunchOptions) -> Self {
+        let number = |name| options.variable(name).and_then(|value| value.parse().ok());
         Self {
+            initial_width: number("ZINTL_UI_TEST_SPLIT_WIDTH").unwrap_or(200.0),
             width: Store::default(),
         }
     }
@@ -18,7 +25,7 @@ impl View for MainView {
     type Output = RenderNode;
 
     fn init(&mut self, cx: &mut Context<'_>) {
-        self.width = cx.store(200.0);
+        self.width = cx.store(self.initial_width);
     }
 
     fn render(&self, cx: &mut Context<'_>) -> impl IntoElement<Output = RenderNode> {
@@ -48,6 +55,10 @@ impl View for MainView {
                     HStack::new(list![
                         Button::new("Reset width").id("reset-width").on_click(move |cx| {
                             cx.update(width, |width| *width = 150.0);
+                        }),
+                        // 900 points is past the end of the range.
+                        Button::new("Widen past range").id("widen-past-range").on_click(move |cx| {
+                            cx.update(width, |width| *width = 900.0);
                         }),
                         cx.watch(width, |width| Text::new(format!("Width: {width:.0}")).id("width-value")),
                     ])

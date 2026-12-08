@@ -267,6 +267,10 @@ SplitView::horizontal(NoteList::new(), Editor::new())
     .bind(self.list_width) // optional; keeps the width in a Store
 ```
 
+`range` limits the pane whatever sets its size: a drag, `position`, or a Store
+bound with `bind`. A bound Store keeps a value outside the range, and the pane
+is drawn at the nearest end.
+
 The divider is a `Canvas2D` that shows a resize cursor and draws in the
 platform's separator color. It keeps the drag in progress itself, so the drag
 continues when a parent re-renders the split view. Split views take the shared

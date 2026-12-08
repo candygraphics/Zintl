@@ -1945,6 +1945,40 @@ fn split_view_starts_at_its_position_inside_the_range() {
 }
 
 #[test]
+fn split_view_draws_a_bound_value_outside_its_range_at_the_range_end() {
+    // Verifies a bound Store holding a size outside the range is drawn at the range's end and left as it is.
+    let mut app = Harness::empty();
+    let width = app.store(2000.0_f32);
+    app.mount(
+        SplitView::horizontal(Text::new("List"), Text::new("Detail"))
+            .range(100.0..=300.0)
+            .bind(width),
+    );
+    assert_eq!(first_pane_width(&app), LayoutDimension::Points(300.0));
+    assert_eq!(app.get(width), 2000.0);
+
+    // A value the app writes later follows the same rule.
+    app.set(width, 20.0);
+    assert_eq!(first_pane_width(&app), LayoutDimension::Points(100.0));
+}
+
+#[test]
+fn split_view_drag_starts_from_the_drawn_size_of_an_out_of_range_value() {
+    // Verifies dragging a divider whose Store is outside the range moves it from where it is drawn.
+    let mut app = Harness::empty();
+    let width = app.store(2000.0_f32);
+    app.mount(
+        SplitView::horizontal(Text::new("List"), Text::new("Detail"))
+            .range(100.0..=300.0)
+            .bind(width),
+    );
+
+    app.canvas_event(&[0, 1], divider_pointer(PointerPhase::Down, 3.0));
+    app.canvas_event(&[0, 1], divider_pointer(PointerPhase::Moved, -7.0));
+    assert_eq!(app.get(width), 290.0);
+}
+
+#[test]
 fn list_describes_sections_and_writes_user_selection() {
     // Verifies a list renders its sections and selection, one child per row, and reports user picks.
     let picked = Rc::new(RefCell::new(Vec::new()));

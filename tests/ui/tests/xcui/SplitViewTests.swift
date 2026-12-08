@@ -84,4 +84,23 @@ final class SplitViewTests: ZintlUITestCase {
       waitUntil { text.frame.height < narrowHeight }, "the text kept \(narrowHeight) points")
     XCTAssertLessThanOrEqual(text.frame.maxX, window.frame.minX + 300 + 1)
   }
+
+  /// Verifies a bound Store that starts outside the range draws the first pane at the range's end.
+  func testBoundValueOutsideTheRangeIsDrawnAtItsEnd() throws {
+    try launch(scenario: "split-view", environment: ["ZINTL_UI_TEST_SPLIT_WIDTH": "2000"])
+
+    XCTAssertTrue(app.staticTexts["top-pane"].waitToExist(timeout: 2))
+    // The Store keeps its value; only the drawing is limited.
+    assertLabel("width-value", "Width: 2000")
+    XCTAssertEqual(secondPaneOffset(), 300 + divider, accuracy: 1)
+  }
+
+  /// Verifies a value the app writes past the range stops the divider at the range's end.
+  func testStoreChangePastTheRangeStopsAtItsEnd() throws {
+    try launch(scenario: "split-view")
+
+    app.buttons["widen-past-range"].click()
+    assertLabel("width-value", "Width: 900")
+    XCTAssertTrue(waitUntil { abs(self.secondPaneOffset() - (300 + self.divider)) <= 1 })
+  }
 }

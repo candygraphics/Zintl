@@ -71,7 +71,11 @@ impl SplitView {
         self
     }
 
-    /// Limits the first pane's size while dragging.
+    /// Limits the first pane's size.
+    ///
+    /// It applies whatever sets the size: dragging, [`SplitView::position`],
+    /// or the value of a bound Store. A bound Store keeps a value outside the
+    /// range; the pane is drawn at the nearest end.
     pub fn range(mut self, range: RangeInclusive<f32>) -> Self {
         self.range = range;
         self
@@ -91,9 +95,9 @@ impl SplitView {
         VStack::new(vec![content.clone()]).minimum_size(Size::new(0.0, 0.0))
     }
 
-    /// Returns `size` limited to the range and never negative.
-    fn clamp(&self, size: f32) -> f32 {
-        size.clamp(*self.range.start(), *self.range.end()).max(0.0)
+    /// Returns `size` limited to `range` and never negative.
+    fn clamp(range: &RangeInclusive<f32>, size: f32) -> f32 {
+        size.clamp(*range.start(), *range.end()).max(0.0)
     }
 }
 
@@ -101,7 +105,7 @@ impl View for SplitView {
     type Output = RenderNode;
 
     fn init(&mut self, cx: &mut Context<'_>) {
-        let initial = self.clamp(*self.position.initial());
+        let initial = Self::clamp(&self.range, *self.position.initial());
         self.position.set_initial(initial);
         self.position.init(cx);
     }
@@ -116,13 +120,13 @@ impl NativeView for SplitView {
 
     fn base_element(&self, cx: &mut Context<'_>) -> Element<RenderNode> {
         let position = self.position.store();
-        let size = *cx.get(position);
+        let size = Self::clamp(&self.range, *cx.get(position));
         let range = self.range.clone();
         let divider =
             Canvas2D::new(Divider::new(self.axis)).on_action(move |cx, drag: &DividerDrag| {
-                let (min, max) = (*range.start(), *range.end());
+                // The pane is drawn at the clamped size, so a drag starts from there.
                 cx.update(position, |size| {
-                    *size = (*size + drag.delta as f32).clamp(min, max).max(0.0);
+                    *size = Self::clamp(&range, Self::clamp(&range, *size) + drag.delta as f32);
                 });
             });
         match self.axis {
