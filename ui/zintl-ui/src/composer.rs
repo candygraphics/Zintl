@@ -155,6 +155,10 @@ where
         operation(&mut context)
     }
 
+    /// Mounts `root`.
+    ///
+    /// Views that read a Store written while mounting, such as by a view's
+    /// `init`, render again before this returns.
     pub fn mount<E>(&mut self, root: E)
     where
         E: IntoElement<Output = R>,
@@ -167,9 +171,27 @@ where
         let mut root = std::mem::take(&mut self.root);
         self.refresh_mount_points(root_handle, &mut root, None, 0);
         self.root = root;
+        self.flush();
     }
 
+    /// The most rounds [`Composer::flush`] renders, so views that write a
+    /// Store each time they render cannot keep it busy.
+    const FLUSH_ROUNDS: usize = 8;
+
+    /// Renders the views that read Stores written since the last flush.
+    ///
+    /// Stores written while rendering, such as by the `init` of a newly
+    /// mounted view, are flushed in further rounds.
     pub fn flush(&mut self) {
+        for _ in 0..Self::FLUSH_ROUNDS {
+            if self.dirty_hooks.is_empty() {
+                break;
+            }
+            self.flush_round();
+        }
+    }
+
+    fn flush_round(&mut self) {
         let dirty_hooks = std::mem::take(&mut self.dirty_hooks);
         let mut dirty_bounds = HashSet::new();
         for hook in dirty_hooks {

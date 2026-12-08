@@ -699,6 +699,81 @@ mod tests {
         ));
     }
 
+    /// Shows a count.
+    struct ShowCount(Store<i32>);
+
+    impl View for ShowCount {
+        type Output = TestRenderNode;
+
+        fn render(&self, cx: &mut Context<'_>) -> impl IntoElement<Output = Self::Output> {
+            Element::node(TestRenderNode::Text(cx.get(self.0).to_string()))
+        }
+    }
+
+    /// Writes a count from its `init`, as a view restoring saved state does.
+    struct WriteOnInit(Store<i32>, i32);
+
+    impl View for WriteOnInit {
+        type Output = TestRenderNode;
+
+        fn init(&mut self, cx: &mut Context<'_>) {
+            let value = self.1;
+            cx.update(self.0, |count| *count = value);
+        }
+
+        fn render(&self, _cx: &mut Context<'_>) -> impl IntoElement<Output = Self::Output> {
+            Element::node(TestRenderNode::Container("writer"))
+        }
+    }
+
+    /// Shows a count, followed by a writer while `visible` holds.
+    struct ShowThenWrite {
+        count: Store<i32>,
+        visible: Store<bool>,
+    }
+
+    impl View for ShowThenWrite {
+        type Output = TestRenderNode;
+
+        fn render(&self, cx: &mut Context<'_>) -> impl IntoElement<Output = Self::Output> {
+            let mut children = vec![ShowCount(self.count).into_element()];
+            if *cx.get(self.visible) {
+                children.push(WriteOnInit(self.count, 5).into_element());
+            }
+            Element::node(TestRenderNode::Container("root")).with_children(children)
+        }
+    }
+
+    /// Returns the text the first child of the root shows.
+    fn shown_count(composer: &Composer<TestRenderNode, TestBackend>) -> TestRenderNode {
+        composer.backend().roots()[0].children[0].value.clone()
+    }
+
+    #[test]
+    fn mounting_renders_readers_of_a_store_a_later_view_writes_in_init() {
+        // A Store written by a view's init while mounting re-renders an earlier view that read it.
+        let mut composer = Composer::new(TestBackend::new());
+        let count = composer.context(|cx| cx.store(0_i32));
+        let visible = composer.context(|cx| cx.store(true));
+        composer.mount(ShowThenWrite { count, visible });
+
+        assert_eq!(shown_count(&composer), TestRenderNode::Text("5".into()));
+    }
+
+    #[test]
+    fn flushing_renders_readers_of_a_store_a_newly_mounted_view_writes_in_init() {
+        // A Store written by the init of a view that a flush mounts re-renders its readers in the same flush.
+        let mut composer = Composer::new(TestBackend::new());
+        let count = composer.context(|cx| cx.store(0_i32));
+        let visible = composer.context(|cx| cx.store(false));
+        composer.mount(ShowThenWrite { count, visible });
+        assert_eq!(shown_count(&composer), TestRenderNode::Text("0".into()));
+
+        composer.context(|cx| cx.update(visible, |visible| *visible = true));
+        composer.flush();
+        assert_eq!(shown_count(&composer), TestRenderNode::Text("5".into()));
+    }
+
     struct ConditionalView {
         visible: Store<bool>,
     }
