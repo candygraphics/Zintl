@@ -286,8 +286,8 @@ LRESULT CALLBACK session_proc(HWND window, UINT message, WPARAM wparam, LPARAM l
   return DefSubclassProc(window, message, wparam, lparam);
 }
 
-/* The registry key that keeps window placements, named after the executable. */
-std::wstring placement_key() {
+/* A registry key under the app's own, which is named after the executable. */
+std::wstring app_key(std::wstring const& subkey) {
   wchar_t path[MAX_PATH]{};
   GetModuleFileNameW(nullptr, path, MAX_PATH);
   std::wstring name(path);
@@ -295,8 +295,14 @@ std::wstring placement_key() {
   if (slash != std::wstring::npos) name = name.substr(slash + 1);
   auto dot = name.find_last_of(L'.');
   if (dot != std::wstring::npos) name = name.substr(0, dot);
-  return L"Software\\" + name + L"\\Window Placements";
+  return L"Software\\" + name + L"\\" + subkey;
 }
+
+/* The registry key that keeps window placements. */
+std::wstring placement_key() { return app_key(L"Window Placements"); }
+
+/* The registry key that keeps numbers such as divider positions. */
+std::wstring settings_key() { return app_key(L"Settings"); }
 
 }  // namespace
 
@@ -565,6 +571,26 @@ int32_t zpd_winui3_clipboard_get_text(const void* data, zpd_winui3_string_fn rec
     }
     CloseClipboard();
     if (text) with_utf8(*text, [&](zpd_winui3_string utf8) { receive(data, utf8); });
+  });
+}
+
+int32_t zpd_winui3_settings_get_number(zpd_winui3_string name, double* value, bool* found) {
+  return status([&] {
+    *found = false;
+    double saved{};
+    DWORD size = sizeof(saved);
+    if (RegGetValueW(HKEY_CURRENT_USER, settings_key().c_str(), string_from(name).c_str(), RRF_RT_REG_BINARY, nullptr, &saved, &size) ==
+            ERROR_SUCCESS &&
+        size == sizeof(saved)) {
+      *value = saved;
+      *found = true;
+    }
+  });
+}
+
+int32_t zpd_winui3_settings_set_number(zpd_winui3_string name, double value) {
+  return status([&] {
+    RegSetKeyValueW(HKEY_CURRENT_USER, settings_key().c_str(), string_from(name).c_str(), REG_BINARY, &value, sizeof(value));
   });
 }
 

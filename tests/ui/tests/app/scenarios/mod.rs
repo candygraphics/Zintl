@@ -72,7 +72,7 @@ scenarios! {
     selectable_text => "selectable-text": |_| selectable_text::MainView::new(),
     sidebar_features => "sidebar-features": |_| sidebar_features::MainView::new(),
     sliders => "sliders": |_| sliders::MainView::new(),
-    split_view => "split-view": |_| split_view::MainView::new(),
+    split_view => "split-view": |options| split_view::MainView::new(options),
     store_sender => "store-sender": |_| store_sender::MainView::new(),
     table => "table": |_| table::MainView::new(),
     table_summary => "table-summary": |_| table_summary::MainView::new(),

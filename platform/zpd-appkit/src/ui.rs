@@ -24,6 +24,7 @@ mod text_editor;
 mod text_field;
 mod text_lists;
 mod toolbar;
+mod user_defaults;
 mod view;
 mod window;
 
@@ -66,5 +67,6 @@ pub use tab_view::TabView;
 pub use text_editor::TextEditor;
 pub use text_field::{SystemColor, TextAlignment, TextColor, TextField};
 pub use toolbar::{Toolbar, ToolbarItem};
+pub use user_defaults::UserDefaults;
 pub use view::{AsView, View, ViewRef};
 pub use window::{TitleBar, UndoState, Window, WindowStyle};

@@ -21,6 +21,12 @@ final class SplitViewTests: ZintlUITestCase {
     start.click(forDuration: 0.2, thenDragTo: start.withOffset(CGVector(dx: distance, dy: 0)))
   }
 
+  /// Quits the app the way the user does, so it saves what it keeps across launches.
+  private func quit() {
+    app.typeKey("q", modifierFlags: .command)
+    XCTAssertTrue(app.wait(for: .notRunning, timeout: 5))
+  }
+
   /// Verifies dragging the divider resizes the first pane by the drag distance and writes the Store.
   func testDraggingTheDividerResizesTheFirstPane() throws {
     try launch(scenario: "split-view")
@@ -83,5 +89,72 @@ final class SplitViewTests: ZintlUITestCase {
     XCTAssertTrue(
       waitUntil { text.frame.height < narrowHeight }, "the text kept \(narrowHeight) points")
     XCTAssertLessThanOrEqual(text.frame.maxX, window.frame.minX + 300 + 1)
+  }
+
+  /// Verifies a bound Store that starts outside the range draws the first pane at the range's end.
+  func testBoundValueOutsideTheRangeIsDrawnAtItsEnd() throws {
+    try launch(scenario: "split-view", environment: ["ZINTL_UI_TEST_SPLIT_WIDTH": "2000"])
+
+    XCTAssertTrue(app.staticTexts["top-pane"].waitToExist(timeout: 2))
+    // The Store keeps its value; only the drawing is limited.
+    assertLabel("width-value", "Width: 2000")
+    XCTAssertEqual(secondPaneOffset(), 300 + divider, accuracy: 1)
+  }
+
+  /// Verifies a value the app writes past the range stops the divider at the range's end.
+  func testStoreChangePastTheRangeStopsAtItsEnd() throws {
+    try launch(scenario: "split-view")
+
+    app.buttons["widen-past-range"].click()
+    assertLabel("width-value", "Width: 900")
+    XCTAssertTrue(waitUntil { abs(self.secondPaneOffset() - (300 + self.divider)) <= 1 })
+  }
+
+  /// Verifies on_resize_end runs once per drag with the final width.
+  func testResizeEndReportsEachDragOnce() throws {
+    try launch(scenario: "split-view")
+
+    XCTAssertTrue(app.staticTexts["top-pane"].waitToExist(timeout: 2))
+    assertLabel("resize-end-value", "Resize ends: 0 at 0")
+    dragDivider(at: 200, by: 60)
+    assertLabel("resize-end-value", "Resize ends: 1 at 260")
+    dragDivider(at: 260, by: -40)
+    assertLabel("resize-end-value", "Resize ends: 2 at 220")
+  }
+
+  /// Verifies an autosaved divider position comes back after the app quits and launches again.
+  func testAutosavedPositionSurvivesRelaunch() throws {
+    // A fresh name keeps positions saved by earlier runs out of the test.
+    let environment = ["ZINTL_UI_TEST_SPLIT_AUTOSAVE": "split-\(UUID().uuidString)"]
+    try launch(scenario: "split-view", environment: environment)
+
+    XCTAssertTrue(app.staticTexts["top-pane"].waitToExist(timeout: 2))
+    dragDivider(at: 200, by: 60)
+    assertLabel("resize-end-value", "Resize ends: 1 at 260")
+    quit()
+
+    try launch(scenario: "split-view", environment: environment)
+    XCTAssertTrue(app.staticTexts["top-pane"].waitToExist(timeout: 2))
+    // The saved position replaces the bound Store's starting value of 200.
+    assertLabel("width-value", "Width: 260")
+    XCTAssertEqual(secondPaneOffset(), 260 + divider, accuracy: 1)
+  }
+
+  /// Verifies a saved position past a range narrowed since is restored at the range's end.
+  func testAutosavedPositionIsLimitedToTheCurrentRange() throws {
+    let name = "split-\(UUID().uuidString)"
+    try launch(scenario: "split-view", environment: ["ZINTL_UI_TEST_SPLIT_AUTOSAVE": name])
+
+    XCTAssertTrue(app.staticTexts["top-pane"].waitToExist(timeout: 2))
+    dragDivider(at: 200, by: 90)
+    assertLabel("resize-end-value", "Resize ends: 1 at 290")
+    quit()
+
+    try launch(
+      scenario: "split-view",
+      environment: ["ZINTL_UI_TEST_SPLIT_AUTOSAVE": name, "ZINTL_UI_TEST_SPLIT_MAX": "240"])
+    XCTAssertTrue(app.staticTexts["top-pane"].waitToExist(timeout: 2))
+    assertLabel("width-value", "Width: 240")
+    XCTAssertEqual(secondPaneOffset(), 240 + divider, accuracy: 1)
   }
 }

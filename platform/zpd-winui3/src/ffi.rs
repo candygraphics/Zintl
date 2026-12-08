@@ -159,6 +159,12 @@ unsafe extern "C" {
     pub fn zpd_winui3_application_exit() -> i32;
     pub fn zpd_winui3_clipboard_set_text(text: StringRef) -> i32;
     pub fn zpd_winui3_clipboard_get_text(data: *const c_void, receive: StringFn) -> i32;
+    pub fn zpd_winui3_settings_get_number(
+        name: StringRef,
+        value: *mut f64,
+        found: *mut bool,
+    ) -> i32;
+    pub fn zpd_winui3_settings_set_number(name: StringRef, value: f64) -> i32;
     pub fn zpd_winui3_dispatcher_clone(dispatcher: *const DispatcherQueue) -> *mut DispatcherQueue;
     pub fn zpd_winui3_dispatcher_release(dispatcher: *mut DispatcherQueue);
     pub fn zpd_winui3_dispatcher_try_enqueue(

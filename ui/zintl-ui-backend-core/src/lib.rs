@@ -9,6 +9,7 @@ mod clipboard;
 mod context;
 mod event;
 mod model;
+mod settings;
 mod signal;
 #[cfg(feature = "wgpu")]
 mod wgpu_canvas;
@@ -39,6 +40,7 @@ pub use model::{
     SidebarItem, SidebarSearch, SidebarSection, SortOrder, SystemColor, TableColumn, TextAlignment,
     TextColor, TextStyle, TitleBar, Toolbar, ToolbarItem, WindowAppMenu, WindowStyle,
 };
+pub use settings::{MemorySettings, Settings, SettingsAccess};
 pub use signal::Signal;
 #[cfg(feature = "wgpu")]
 pub use wgpu;

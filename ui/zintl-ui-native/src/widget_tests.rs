@@ -1945,6 +1945,111 @@ fn split_view_starts_at_its_position_inside_the_range() {
 }
 
 #[test]
+fn split_view_draws_a_bound_value_outside_its_range_at_the_range_end() {
+    // Verifies a bound Store holding a size outside the range is drawn at the range's end and left as it is.
+    let mut app = Harness::empty();
+    let width = app.store(2000.0_f32);
+    app.mount(
+        SplitView::horizontal(Text::new("List"), Text::new("Detail"))
+            .range(100.0..=300.0)
+            .bind(width),
+    );
+    assert_eq!(first_pane_width(&app), LayoutDimension::Points(300.0));
+    assert_eq!(app.get(width), 2000.0);
+
+    // A value the app writes later follows the same rule.
+    app.set(width, 20.0);
+    assert_eq!(first_pane_width(&app), LayoutDimension::Points(100.0));
+}
+
+#[test]
+fn split_view_drag_starts_from_the_drawn_size_of_an_out_of_range_value() {
+    // Verifies dragging a divider whose Store is outside the range moves it from where it is drawn.
+    let mut app = Harness::empty();
+    let width = app.store(2000.0_f32);
+    app.mount(
+        SplitView::horizontal(Text::new("List"), Text::new("Detail"))
+            .range(100.0..=300.0)
+            .bind(width),
+    );
+
+    app.canvas_event(&[0, 1], divider_pointer(PointerPhase::Down, 3.0));
+    app.canvas_event(&[0, 1], divider_pointer(PointerPhase::Moved, -7.0));
+    assert_eq!(app.get(width), 290.0);
+}
+
+#[test]
+fn split_view_reports_and_saves_the_size_once_per_drag() {
+    // Verifies the end of a drag saves the size under the autosave name and runs on_resize_end once.
+    let ended = Rc::new(RefCell::new(Vec::new()));
+    let recorded = ended.clone();
+    let mut app = Harness::empty();
+    let width = app.store(200.0_f32);
+    app.mount(
+        SplitView::horizontal(Text::new("List"), Text::new("Detail"))
+            .range(100.0..=300.0)
+            .bind(width)
+            .autosave("list")
+            .on_resize_end(move |_, size| recorded.borrow_mut().push(size)),
+    );
+
+    app.canvas_event(&[0, 1], divider_pointer(PointerPhase::Down, 3.0));
+    app.canvas_event(&[0, 1], divider_pointer(PointerPhase::Moved, 13.0));
+    // The divider moved with the pointer, so another 10 points lands at the same canvas location.
+    app.canvas_event(&[0, 1], divider_pointer(PointerPhase::Moved, 13.0));
+    assert!(ended.borrow().is_empty());
+    assert_eq!(app.settings_number("zintl.split-view.list"), None);
+
+    app.canvas_event(&[0, 1], divider_pointer(PointerPhase::Up, 13.0));
+    assert_eq!(*ended.borrow(), [220.0]);
+    assert_eq!(app.settings_number("zintl.split-view.list"), Some(220.0));
+
+    // A click that does not move the divider is not a resize.
+    app.canvas_event(&[0, 1], divider_pointer(PointerPhase::Down, 3.0));
+    app.canvas_event(&[0, 1], divider_pointer(PointerPhase::Up, 3.0));
+    assert_eq!(*ended.borrow(), [220.0]);
+}
+
+#[test]
+fn split_view_restores_a_saved_position_inside_its_range() {
+    // Verifies a saved position replaces the declared one and is clamped to the current range.
+    let mut app = Harness::empty();
+    app.set_settings_number("zintl.split-view.list", 260.0);
+    app.mount(
+        SplitView::horizontal(Text::new("List"), Text::new("Detail"))
+            .position(150.0)
+            .range(100.0..=300.0)
+            .autosave("list"),
+    );
+    assert_eq!(first_pane_width(&app), LayoutDimension::Points(260.0));
+
+    let mut app = Harness::empty();
+    app.set_settings_number("zintl.split-view.narrow", 900.0);
+    app.mount(
+        SplitView::horizontal(Text::new("List"), Text::new("Detail"))
+            .range(100.0..=300.0)
+            .autosave("narrow"),
+    );
+    assert_eq!(first_pane_width(&app), LayoutDimension::Points(300.0));
+}
+
+#[test]
+fn split_view_writes_a_saved_position_to_its_bound_store() {
+    // Verifies a saved position replaces a bound Store's value when the split view first appears.
+    let mut app = Harness::empty();
+    app.set_settings_number("zintl.split-view.list", 260.0);
+    let width = app.store(200.0_f32);
+    app.mount(
+        SplitView::horizontal(Text::new("List"), Text::new("Detail"))
+            .bind(width)
+            .autosave("list"),
+    );
+
+    assert_eq!(app.get(width), 260.0);
+    assert_eq!(first_pane_width(&app), LayoutDimension::Points(260.0));
+}
+
+#[test]
 fn list_describes_sections_and_writes_user_selection() {
     // Verifies a list renders its sections and selection, one child per row, and reports user picks.
     let picked = Rc::new(RefCell::new(Vec::new()));

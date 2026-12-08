@@ -290,6 +290,11 @@ int32_t zpd_winui3_clipboard_set_text(zpd_winui3_string text);
 /* Passes the clipboard's plain text to `receive`; it is not called when the clipboard has none. */
 int32_t zpd_winui3_clipboard_get_text(const void* data, zpd_winui3_string_fn receive);
 
+/* Reads the number saved under `name` in the app's registry key; `found` is false when there is none. */
+int32_t zpd_winui3_settings_get_number(zpd_winui3_string name, double* value, bool* found);
+/* Saves a number under `name` in the app's registry key, next to the window placements. */
+int32_t zpd_winui3_settings_set_number(zpd_winui3_string name, double value);
+
 zpd_winui3_dispatcher* zpd_winui3_dispatcher_clone(const zpd_winui3_dispatcher* dispatcher);
 void zpd_winui3_dispatcher_release(zpd_winui3_dispatcher* dispatcher);
 bool zpd_winui3_dispatcher_try_enqueue(

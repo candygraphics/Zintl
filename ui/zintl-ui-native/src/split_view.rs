@@ -1,6 +1,7 @@
 //! Two panes separated by a draggable divider.
 
 use std::ops::RangeInclusive;
+use std::rc::Rc;
 
 use zintl_ui::element::{ElementFactory, IntoElement};
 use zintl_ui::store::{Local, Store};
@@ -25,8 +26,15 @@ pub struct SplitView {
     second: ElementFactory<RenderNode>,
     range: RangeInclusive<f32>,
     position: Local<f32>,
+    autosave: Option<String>,
+    on_resize_end: Option<Rc<ResizeEnd>>,
+    /// Whether a saved position was applied, so a remount does not apply it again.
+    restored: Store<bool>,
     modifiers: ViewModifiers,
 }
+
+/// Runs with the first pane's size when the user finishes dragging the divider.
+type ResizeEnd = dyn for<'a> Fn(&mut Context<'a>, f32);
 
 impl SplitView {
     /// Thickness of the divider's hit area in points.
@@ -61,17 +69,26 @@ impl SplitView {
             second: ElementFactory::new(second),
             range: 0.0..=f32::INFINITY,
             position: Local::new(240.0),
+            autosave: None,
+            on_resize_end: None,
+            restored: Store::default(),
             modifiers: ViewModifiers::default(),
         }
     }
 
     /// Sets the first pane's starting size along the axis.
+    ///
+    /// A position saved with [`SplitView::autosave`] takes precedence.
     pub fn position(mut self, size: f32) -> Self {
         self.position.set_initial(size);
         self
     }
 
-    /// Limits the first pane's size while dragging.
+    /// Limits the first pane's size.
+    ///
+    /// It applies whatever sets the size: dragging, [`SplitView::position`], a
+    /// saved position, or the value of a bound Store. A bound Store keeps a
+    /// value outside the range; the pane is drawn at the nearest end.
     pub fn range(mut self, range: RangeInclusive<f32>) -> Self {
         self.range = range;
         self
@@ -83,6 +100,34 @@ impl SplitView {
         self
     }
 
+    /// Saves the divider position under `name` and restores it when the split view is created again.
+    ///
+    /// The position is saved each time the user finishes dragging the
+    /// divider, where [`Window::autosave`](crate::Window::autosave) keeps
+    /// window frames. A saved position replaces [`SplitView::position`] and,
+    /// when the split view first appears, the value of a bound Store.
+    pub fn autosave(mut self, name: impl Into<String>) -> Self {
+        self.autosave = Some(name.into());
+        self
+    }
+
+    /// Runs `action` with the first pane's size each time the user finishes dragging the divider.
+    ///
+    /// Unlike the bound Store, which changes on every pointer movement, it
+    /// runs once per drag, for example to save the size.
+    pub fn on_resize_end(
+        mut self,
+        action: impl for<'a> Fn(&mut Context<'a>, f32) + 'static,
+    ) -> Self {
+        self.on_resize_end = Some(Rc::new(action));
+        self
+    }
+
+    /// Returns the settings name a position saved under `name` is kept at.
+    fn settings_name(name: &str) -> String {
+        format!("zintl.split-view.{name}")
+    }
+
     /// Wraps a pane's content.
     ///
     /// Panes may be smaller than their content, which is clipped, so wide
@@ -91,9 +136,9 @@ impl SplitView {
         VStack::new(vec![content.clone()]).minimum_size(Size::new(0.0, 0.0))
     }
 
-    /// Returns `size` limited to the range and never negative.
-    fn clamp(&self, size: f32) -> f32 {
-        size.clamp(*self.range.start(), *self.range.end()).max(0.0)
+    /// Returns `size` limited to `range` and never negative.
+    fn clamp(range: &RangeInclusive<f32>, size: f32) -> f32 {
+        size.clamp(*range.start(), *range.end()).max(0.0)
     }
 }
 
@@ -101,9 +146,22 @@ impl View for SplitView {
     type Output = RenderNode;
 
     fn init(&mut self, cx: &mut Context<'_>) {
-        let initial = self.clamp(*self.position.initial());
+        let saved = self
+            .autosave
+            .as_deref()
+            .and_then(|name| cx.settings().number(&Self::settings_name(name)))
+            .filter(|size| size.is_finite())
+            .map(|size| size as f32);
+        let initial = Self::clamp(&self.range, saved.unwrap_or(*self.position.initial()));
         self.position.set_initial(initial);
         self.position.init(cx);
+        self.restored = cx.store(false);
+        // A bound Store ignores the initial value, so the saved one is written
+        // to it, once, as the split view first appears.
+        if saved.is_some() && !*cx.get(self.restored) {
+            cx.update(self.position.store(), |size| *size = initial);
+            cx.update(self.restored, |restored| *restored = true);
+        }
     }
 
     fn render(&self, cx: &mut Context<'_>) -> impl IntoElement<Output = RenderNode> {
@@ -116,14 +174,27 @@ impl NativeView for SplitView {
 
     fn base_element(&self, cx: &mut Context<'_>) -> Element<RenderNode> {
         let position = self.position.store();
-        let size = *cx.get(position);
+        let size = Self::clamp(&self.range, *cx.get(position));
         let range = self.range.clone();
+        let autosave = self.autosave.as_deref().map(Self::settings_name);
+        let on_resize_end = self.on_resize_end.clone();
         let divider =
             Canvas2D::new(Divider::new(self.axis)).on_action(move |cx, drag: &DividerDrag| {
-                let (min, max) = (*range.start(), *range.end());
-                cx.update(position, |size| {
-                    *size = (*size + drag.delta as f32).clamp(min, max).max(0.0);
-                });
+                match *drag {
+                    // The pane is drawn at the clamped size, so a drag starts from there.
+                    DividerDrag::Moved { delta } => cx.update(position, |size| {
+                        *size = Self::clamp(&range, Self::clamp(&range, *size) + delta as f32);
+                    }),
+                    DividerDrag::Ended => {
+                        let size = Self::clamp(&range, *cx.get(position));
+                        if let Some(name) = &autosave {
+                            cx.settings().set_number(name, f64::from(size));
+                        }
+                        if let Some(action) = &on_resize_end {
+                            action(cx, size);
+                        }
+                    }
+                }
             });
         match self.axis {
             Axis::Horizontal => HStack::new(list![
@@ -150,11 +221,13 @@ impl NativeView for SplitView {
     }
 }
 
-/// How far the divider was dragged along its split view's axis.
+/// A drag of the divider along its split view's axis.
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct DividerDrag {
-    /// The distance in canvas points; the split view converts it to a layout length.
-    delta: f64,
+enum DividerDrag {
+    /// The pointer moved `delta` canvas points from where it pressed the divider.
+    Moved { delta: f64 },
+    /// The pointer was released after moving the divider.
+    Ended,
 }
 
 /// Draws the divider line, follows drags, and keeps them from reaching views behind it.
@@ -166,11 +239,17 @@ struct Divider {
     /// The mounted handler keeps it across renders, so a drag survives the
     /// split view being rebuilt.
     grab: Option<f64>,
+    /// Whether the divider moved since the pointer pressed it.
+    moved: bool,
 }
 
 impl Divider {
     fn new(axis: Axis) -> Self {
-        Self { axis, grab: None }
+        Self {
+            axis,
+            grab: None,
+            moved: false,
+        }
     }
 }
 
@@ -204,15 +283,23 @@ impl Canvas2DHandler for Divider {
                 Axis::Horizontal => Cursor::ResizeLeftRight,
                 Axis::Vertical => Cursor::ResizeUpDown,
             }),
-            (PointerPhase::Down, Some(PointerButton::Primary)) => self.grab = Some(along),
+            (PointerPhase::Down, Some(PointerButton::Primary)) => {
+                self.grab = Some(along);
+                self.moved = false;
+            }
             (PointerPhase::Moved, Some(PointerButton::Primary)) => {
                 if let Some(grab) = self.grab {
-                    cx.emit(DividerDrag {
+                    self.moved = true;
+                    cx.emit(DividerDrag::Moved {
                         delta: along - grab,
                     });
                 }
             }
-            (PointerPhase::Up, _) => self.grab = None,
+            (PointerPhase::Up, _) => {
+                if self.grab.take().is_some() && std::mem::take(&mut self.moved) {
+                    cx.emit(DividerDrag::Ended);
+                }
+            }
             _ => {}
         }
         matches!(

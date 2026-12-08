@@ -6,7 +6,7 @@ use zintl_ui::composer::Composer;
 use zintl_ui::element::IntoElement;
 use zintl_ui::renderer::RenderBackend;
 use zintl_ui::store::{Store, Trigger};
-use zintl_ui_backend_core::{CanvasHost, ClipboardAccess, HeadlessBackend};
+use zintl_ui_backend_core::{CanvasHost, ClipboardAccess, HeadlessBackend, SettingsAccess};
 
 use crate::{CanvasEvent, CanvasId, Context, Cursor, Event, NodeId, RenderNode, ViewKind};
 
@@ -170,6 +170,18 @@ impl Harness {
     /// Puts `text` on the harness's clipboard, for views that read it.
     pub fn set_clipboard_text(&self, text: impl AsRef<str>) {
         self.composer.backend().clipboard().set_text(text.as_ref());
+    }
+
+    /// Returns the number views saved under `name` in the harness's settings.
+    ///
+    /// The harness keeps its own settings, so tests leave the user's alone.
+    pub fn settings_number(&self, name: &str) -> Option<f64> {
+        self.composer.backend().settings().number(name)
+    }
+
+    /// Saves `value` under `name` in the harness's settings, as an earlier launch would.
+    pub fn set_settings_number(&self, name: &str, value: f64) {
+        self.composer.backend().settings().set_number(name, value);
     }
 
     /// Runs `action` with the context views receive, for anything the other methods do not cover.

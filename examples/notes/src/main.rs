@@ -308,7 +308,8 @@ impl View for NotesApp {
                 .content(
                     SplitView::horizontal(NoteList { state }, Editor { state })
                         .position(260.0)
-                        .range(200.0..=420.0),
+                        .range(200.0..=420.0)
+                        .autosave("notes.list"),
                 ),
             Window::panel("Rename Folder")
                 .size(Size::new(320.0, 120.0))
